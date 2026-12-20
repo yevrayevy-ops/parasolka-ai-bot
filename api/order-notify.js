@@ -1,0 +1,371 @@
+const crypto = require("crypto");
+
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const GOOGLE_SCRIPT_URL = process.env.GOOGLE_SCRIPT_URL;
+
+const IN_STOCK_CATEGORY = "Товари в наявності";
+
+// Тексты из шаблонов от 19.12.2026 (фаза 1: подтверждение заказа).
+const TEXTS = {
+  uk: {
+    greeting: order =>
+      `Добрий день! Дякуємо за замовлення №${order} у Parasolka Food Shop 💛`,
+    discount: "Знижка:",
+    total: "До сплати:",
+    allInStock:
+      "✅ Усе в наявності. Забрати можна за адресою Szondi utca 33 за домовленістю. Коли вам зручно?",
+    preorder:
+      "🕐 Частина товарів — попереднє замовлення, ми повідомимо, коли вони будуть готові. Забрати можна за адресою Szondi utca 33 за домовленістю. Коли вам зручно?",
+    problem: items =>
+      `⚠️ На жаль, зараз немає: ${items}. Ми зв’яжемося з вами щодо заміни або видалення з замовлення. Забрати решту можна за адресою Szondi utca 33 за домовленістю. Коли вам зручно?`,
+    delivery:
+      "🚚 Доставку оформлено, ми зв’яжемося з вами для підтвердження деталей.",
+    donation:
+      "20% вартості замовлення йде на дитячі програми Parasolka.",
+    buttons: ["Сьогодні", "Завтра", "Напишу пізніше"]
+  },
+  ru: {
+    greeting: order =>
+      `Добрый день! Спасибо за заказ №${order} в Parasolka Food Shop 💛`,
+    discount: "Скидка:",
+    total: "К оплате:",
+    allInStock:
+      "✅ Всё в наличии. Забрать можно по адресу Szondi utca 33 по договорённости. Когда вам удобно?",
+    preorder:
+      "🕐 Часть товаров — предварительный заказ, мы сообщим, когда они будут готовы. Забрать можно по адресу Szondi utca 33 по договорённости. Когда вам удобно?",
+    problem: items =>
+      `⚠️ К сожалению, сейчас нет: ${items}. Мы свяжемся с вами по поводу замены или удаления из заказа. Остальное забрать можно по адресу Szondi utca 33 по договорённости. Когда вам удобно?`,
+    delivery:
+      "🚚 Доставка оформлена, мы свяжемся с вами для подтверждения деталей.",
+    donation:
+      "20% стоимости заказа идёт на детские программы Parasolka.",
+    buttons: ["Сегодня", "Завтра", "Напишу позже"]
+  },
+  en: {
+    greeting: order =>
+      `Hello! Thank you for order #${order} at Parasolka Food Shop 💛`,
+    discount: "Discount:",
+    total: "Total:",
+    allInStock:
+      "✅ Everything is in stock. Pickup at Szondi utca 33 by arrangement. When suits you?",
+    preorder:
+      "🕐 Some items are pre-order; we will let you know when they are ready. Pickup at Szondi utca 33 by arrangement. When suits you?",
+    problem: items =>
+      `⚠️ Sorry, currently out of stock: ${items}. We will contact you about a replacement or removing it from the order. The rest can be picked up at Szondi utca 33 by arrangement. When suits you?`,
+    delivery:
+      "🚚 Delivery is arranged; we will contact you to confirm the details.",
+    donation:
+      "20% of your order supports Parasolka children's programs.",
+    buttons: ["Today", "Tomorrow", "I'll write later"]
+  },
+  hu: {
+    greeting: order =>
+      `Jó napot! Köszönjük a(z) ${order}. számú rendelését a Parasolka Food Shopban 💛`,
+    discount: "Kedvezmény:",
+    total: "Fizetendő:",
+    allInStock:
+      "✅ Minden készleten van. Átvétel egyeztetés alapján: Szondi utca 33. Mikor alkalmas Önnek?",
+    preorder:
+      "🕐 Egyes termékek előrendelésben vannak; jelezzük, amikor elkészülnek. Átvétel egyeztetés alapján: Szondi utca 33. Mikor alkalmas Önnek?",
+    problem: items =>
+      `⚠️ Sajnos jelenleg nincs készleten: ${items}. Felvesszük Önnel a kapcsolatot a helyettesítés vagy a rendelésből való törlés ügyében. A többi átvehető egyeztetés alapján: Szondi utca 33. Mikor alkalmas Önnek?`,
+    delivery:
+      "🚚 A kiszállítást rögzítettük, felvesszük Önnel a kapcsolatot a részletek egyeztetésére.",
+    donation:
+      "A rendelés értékének 20%-a a Parasolka gyermekprogramjait támogatja.",
+    buttons: ["Ma", "Holnap", "Később írok"]
+  }
+};
+
+function pickLanguage(languageCode) {
+  const code = String(languageCode || "")
+    .toLowerCase()
+    .split("-")[0];
+
+  if (TEXTS[code]) {
+    return code;
+  }
+
+  // По умолчанию украинский (как в шаблонах).
+  return "uk";
+}
+
+function formatMoney(value) {
+  return (
+    Number(value || 0).toLocaleString("uk-UA") + " Ft"
+  );
+}
+
+// Проверка подписи Telegram Mini App initData:
+// https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
+function verifyInitData(initData) {
+  if (!initData || !TELEGRAM_BOT_TOKEN) {
+    return null;
+  }
+
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+
+  if (!hash || !/^[0-9a-f]{64}$/i.test(hash)) {
+    return null;
+  }
+
+  params.delete("hash");
+
+  const dataCheckString = [...params.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
+
+  const secretKey = crypto
+    .createHmac("sha256", "WebAppData")
+    .update(TELEGRAM_BOT_TOKEN)
+    .digest();
+
+  const expectedHash = crypto
+    .createHmac("sha256", secretKey)
+    .update(dataCheckString)
+    .digest("hex");
+
+  const hashBuffer = Buffer.from(hash, "hex");
+  const expectedBuffer = Buffer.from(expectedHash, "hex");
+
+  if (
+    hashBuffer.length !== expectedBuffer.length ||
+    !crypto.timingSafeEqual(hashBuffer, expectedBuffer)
+  ) {
+    return null;
+  }
+
+  // initData не старше суток.
+  const authDate = Number(params.get("auth_date") || 0);
+
+  if (
+    authDate &&
+    Date.now() / 1000 - authDate > 24 * 60 * 60
+  ) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(params.get("user") || "null");
+  } catch (error) {
+    return null;
+  }
+}
+
+async function getCatalog() {
+  if (!GOOGLE_SCRIPT_URL) {
+    return null;
+  }
+
+  const response = await fetch(GOOGLE_SCRIPT_URL);
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const data = await response.json();
+
+  return Array.isArray(data) ? data : null;
+}
+
+// Та же логика наличия, что в telegram.js calculateOrder:
+// товар недоступен / в наличии, но количества не хватает — проблема;
+// категория не «Товари в наявності» — предзаказ.
+function checkAvailability(items, catalog) {
+  const problems = [];
+  let hasPreorder = false;
+
+  if (!catalog) {
+    return { problems, hasPreorder, checked: false };
+  }
+
+  for (const item of items) {
+    const product = catalog.find(
+      p => String(p.id) === String(item.id)
+    );
+
+    if (!product || !product.available) {
+      problems.push(item.name || String(item.id));
+      continue;
+    }
+
+    if (product.category === IN_STOCK_CATEGORY) {
+      const stock = Number(product.stockQuantity || 0);
+
+      if (Number(item.quantity) > stock) {
+        problems.push(
+          `${product.name} (${stock})`
+        );
+      }
+    } else {
+      hasPreorder = true;
+    }
+  }
+
+  return { problems, hasPreorder, checked: true };
+}
+
+async function sendTelegramMessage(chatId, text, extra = {}) {
+  const response = await fetch(
+    `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        ...extra
+      })
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      "Telegram sendMessage error: " +
+        (await response.text())
+    );
+  }
+}
+
+function setCorsHeaders(res) {
+  res.setHeader(
+    "Access-Control-Allow-Origin",
+    "https://telegramshopminiapp.vercel.app"
+  );
+  res.setHeader(
+    "Access-Control-Allow-Methods",
+    "POST, OPTIONS"
+  );
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type"
+  );
+}
+
+module.exports = async function handler(req, res) {
+  setCorsHeaders(res);
+
+  if (req.method === "OPTIONS") {
+    return res.status(204).end();
+  }
+
+  if (req.method !== "POST") {
+    return res.status(405).json({
+      success: false,
+      error: "Method not allowed"
+    });
+  }
+
+  try {
+    const body =
+      typeof req.body === "string"
+        ? JSON.parse(req.body || "{}")
+        : req.body || {};
+
+    const user = verifyInitData(body.initData);
+
+    if (!user || !user.id) {
+      return res.status(401).json({
+        success: false,
+        error: "Invalid initData"
+      });
+    }
+
+    const order = body.order || {};
+    const items = Array.isArray(order.items)
+      ? order.items
+      : [];
+
+    if (!items.length) {
+      return res.status(400).json({
+        success: false,
+        error: "Order has no items"
+      });
+    }
+
+    const language = pickLanguage(user.language_code);
+    const texts = TEXTS[language];
+    const orderNumber = body.orderNumber ?? order.orderNumber ?? "";
+
+    let catalog = null;
+
+    try {
+      catalog = await getCatalog();
+    } catch (error) {
+      console.error("Catalog fetch error:", error);
+    }
+
+    const availability = checkAvailability(items, catalog);
+
+    const itemsText = items
+      .map(
+        item =>
+          `• ${item.name} × ${item.quantity} — ` +
+          formatMoney(
+            Number(item.price || 0) *
+              Number(item.quantity || 0)
+          )
+      )
+      .join("\n");
+
+    let message =
+      `${texts.greeting(orderNumber)}\n` +
+      `${itemsText}\n`;
+
+    const discount = Number(order.onlineDiscount || 0);
+
+    if (discount > 0) {
+      message +=
+        `${texts.discount} −${formatMoney(discount)}\n`;
+    }
+
+    message +=
+      `${texts.total} ${formatMoney(order.total)}\n`;
+
+    const isDelivery = order.fulfillment === "delivery";
+
+    if (isDelivery) {
+      message += `${texts.delivery}\n`;
+    } else if (availability.problems.length) {
+      message +=
+        `${texts.problem(availability.problems.join(", "))}\n`;
+    } else if (availability.hasPreorder) {
+      message += `${texts.preorder}\n`;
+    } else {
+      message += `${texts.allInStock}\n`;
+    }
+
+    message += texts.donation;
+
+    const extra = {};
+
+    if (!isDelivery) {
+      const choices = ["today", "tomorrow", "later"];
+
+      extra.reply_markup = {
+        inline_keyboard: [
+          texts.buttons.map((text, index) => ({
+            text,
+            callback_data:
+              `pickup:${choices[index]}:${orderNumber}:${language}`
+          }))
+        ]
+      };
+    }
+
+    await sendTelegramMessage(user.id, message, extra);
+
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("ORDER NOTIFY ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+};
