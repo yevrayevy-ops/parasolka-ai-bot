@@ -613,6 +613,47 @@ async function notifyAdmin(text) {
   }
 }
 
+
+// Запись времени получения в комментарий заказа в Google-таблице.
+// Apps Script должен поддерживать action "updatePickup" (код для скрипта
+// передан владельцу). Ошибка не ломает ответ покупателю.
+const PICKUP_SHEET_TEXTS = {
+  today: "Заберёт: сегодня",
+  tomorrow: "Заберёт: завтра",
+  later: "Напишет позже о получении"
+};
+
+async function updatePickupInSheet(orderNumber, choice) {
+  if (!GOOGLE_SCRIPT_URL || !orderNumber) {
+    return;
+  }
+
+  try {
+    const response = await fetch(GOOGLE_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "updatePickup",
+        orderNumber: String(orderNumber),
+        pickup: choice,
+        pickupText: PICKUP_SHEET_TEXTS[choice] || PICKUP_SHEET_TEXTS.later
+      })
+    });
+
+    const result = await response.json().catch(() => null);
+
+    if (!response.ok || !result || result.success !== true) {
+      console.error(
+        "updatePickup in sheet failed:",
+        response.status,
+        result
+      );
+    }
+  } catch (error) {
+    console.error("updatePickup in sheet error:", error);
+  }
+}
+
 async function handlePickupChoice(callbackQuery) {
   const parts = String(callbackQuery.data || "").split(":");
   const choice = parts[1];
@@ -660,6 +701,8 @@ async function handlePickupChoice(callbackQuery) {
   await notifyAdmin(
     `📦 Заказ №${orderNumber}: покупатель ${buyerName || "без имени"}${username} ${when}.`
   );
+
+  await updatePickupInSheet(orderNumber, choice);
 }
 
 async function handleConfirmation(callbackQuery) {
