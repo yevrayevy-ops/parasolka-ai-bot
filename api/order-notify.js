@@ -76,12 +76,12 @@ const TEXTS = {
       `Добрий день! Дякуємо за замовлення №${order} у Parasolka Food Shop 💛`,
     discount: "Знижка:",
     total: "До сплати:",
-    allInStock:
-      "✅ Усе в наявності. Забрати можна за адресою Szondi utca 33 за домовленістю.",
-    preorder:
-      "🕐 Частина товарів — попереднє замовлення, ми повідомимо, коли вони будуть готові. Забрати можна за адресою Szondi utca 33 за домовленістю.",
-    problem: items =>
-      `⚠️ На жаль, зараз немає: ${items}. Ми зв’яжемося з вами щодо заміни або видалення з замовлення. Забрати решту можна за адресою Szondi utca 33 за домовленістю.`,
+    allInStock: point =>
+      `✅ Усе в наявності. Забрати можна за адресою ${point} за домовленістю.`,
+    preorder: point =>
+      `🕐 Частина товарів — попереднє замовлення, ми повідомимо, коли вони будуть готові. Забрати можна за адресою ${point} за домовленістю.`,
+    problem: (items, point) =>
+      `⚠️ На жаль, зараз немає: ${items}. Ми зв’яжемося з вами щодо заміни або видалення з замовлення. Забрати решту можна за адресою ${point} за домовленістю.`,
     delivery:
       "🚚 Доставку оформлено, ми зв’яжемося з вами для підтвердження деталей.",
     donation:
@@ -98,12 +98,12 @@ const TEXTS = {
       `Добрый день! Спасибо за заказ №${order} в Parasolka Food Shop 💛`,
     discount: "Скидка:",
     total: "К оплате:",
-    allInStock:
-      "✅ Всё в наличии. Забрать можно по адресу Szondi utca 33 по договорённости.",
-    preorder:
-      "🕐 Часть товаров — предварительный заказ, мы сообщим, когда они будут готовы. Забрать можно по адресу Szondi utca 33 по договорённости.",
-    problem: items =>
-      `⚠️ К сожалению, сейчас нет: ${items}. Мы свяжемся с вами по поводу замены или удаления из заказа. Остальное забрать можно по адресу Szondi utca 33 по договорённости.`,
+    allInStock: point =>
+      `✅ Всё в наличии. Забрать можно по адресу ${point} по договорённости.`,
+    preorder: point =>
+      `🕐 Часть товаров — предварительный заказ, мы сообщим, когда они будут готовы. Забрать можно по адресу ${point} по договорённости.`,
+    problem: (items, point) =>
+      `⚠️ К сожалению, сейчас нет: ${items}. Мы свяжемся с вами по поводу замены или удаления из заказа. Остальное забрать можно по адресу ${point} по договорённости.`,
     delivery:
       "🚚 Доставка оформлена, мы свяжемся с вами для подтверждения деталей.",
     donation:
@@ -120,12 +120,12 @@ const TEXTS = {
       `Hello! Thank you for order #${order} at Parasolka Food Shop 💛`,
     discount: "Discount:",
     total: "Total:",
-    allInStock:
-      "✅ Everything is in stock. Pickup at Szondi utca 33 by arrangement.",
-    preorder:
-      "🕐 Some items are pre-order; we will let you know when they are ready. Pickup at Szondi utca 33 by arrangement.",
-    problem: items =>
-      `⚠️ Sorry, currently out of stock: ${items}. We will contact you about a replacement or removing it from the order. The rest can be picked up at Szondi utca 33 by arrangement.`,
+    allInStock: point =>
+      `✅ Everything is in stock. Pickup at ${point} by arrangement.`,
+    preorder: point =>
+      `🕐 Some items are pre-order; we will let you know when they are ready. Pickup at ${point} by arrangement.`,
+    problem: (items, point) =>
+      `⚠️ Sorry, currently out of stock: ${items}. We will contact you about a replacement or removing it from the order. The rest can be picked up at ${point} by arrangement.`,
     delivery:
       "🚚 Delivery is arranged; we will contact you to confirm the details.",
     donation:
@@ -142,12 +142,12 @@ const TEXTS = {
       `Jó napot! Köszönjük a(z) ${order}. számú rendelését a Parasolka Food Shopban 💛`,
     discount: "Kedvezmény:",
     total: "Fizetendő:",
-    allInStock:
-      "✅ Minden készleten van. Átvétel egyeztetés alapján: Szondi utca 33.",
-    preorder:
-      "🕐 Egyes termékek előrendelésben vannak; jelezzük, amikor elkészülnek. Átvétel egyeztetés alapján: Szondi utca 33.",
-    problem: items =>
-      `⚠️ Sajnos jelenleg nincs készleten: ${items}. Felvesszük Önnel a kapcsolatot a helyettesítés vagy a rendelésből való törlés ügyében. A többi átvehető egyeztetés alapján: Szondi utca 33.`,
+    allInStock: point =>
+      `✅ Minden készleten van. Átvétel egyeztetés alapján: ${point}.`,
+    preorder: point =>
+      `🕐 Egyes termékek előrendelésben vannak; jelezzük, amikor elkészülnek. Átvétel egyeztetés alapján: ${point}.`,
+    problem: (items, point) =>
+      `⚠️ Sajnos jelenleg nincs készleten: ${items}. Felvesszük Önnel a kapcsolatot a helyettesítés vagy a rendelésből való törlés ügyében. A többi átvehető egyeztetés alapján: ${point}.`,
     delivery:
       "🚚 A kiszállítást rögzítettük, felvesszük Önnel a kapcsolatot a részletek egyeztetésére.",
     donation:
@@ -392,6 +392,17 @@ async function notifyAdmin(text) {
   }
 }
 
+const DEFAULT_PICKUP_POINT = "Szondi utca 33";
+
+// Точка выдачи из заказа приложения; старые версии без поля —
+// главная точка по умолчанию.
+function pickupPointName(order) {
+  const name = String(order?.pickupPoint?.name || "")
+    .trim()
+    .slice(0, 120);
+  return name || DEFAULT_PICKUP_POINT;
+}
+
 function buildAdminOrderText(user, order, orderNumber, items, availability, isDelivery, source) {
   const isWeb = source === "web";
   const buyerName = isWeb
@@ -426,7 +437,7 @@ function buildAdminOrderText(user, order, orderNumber, items, availability, isDe
   text += `Итого: ${formatMoney(order.total)}\n`;
   text += isDelivery
     ? "Получение: доставка\n"
-    : "Получение: самовывоз Szondi utca 33\n";
+    : `Получение: самовывоз, точка выдачи ${pickupPointName(order)}\n`;
 
   if (availability.problems.length) {
     text += `⚠️ Нет в наличии: ${formatProblems(availability.problems, "uk", null)}`;
@@ -559,16 +570,17 @@ module.exports = async function handler(req, res) {
       `${texts.total} ${formatMoney(order.total)}\n`;
 
     const isDelivery = order.fulfillment === "delivery";
+    const pointName = pickupPointName(order);
 
     if (isDelivery) {
       message += `${texts.delivery}\n`;
     } else if (availability.problems.length) {
       message +=
-        `${texts.problem(formatProblems(availability.problems, language, translations))}\n`;
+        `${texts.problem(formatProblems(availability.problems, language, translations), pointName)}\n`;
     } else if (availability.hasPreorder) {
-      message += `${texts.preorder}\n`;
+      message += `${texts.preorder(pointName)}\n`;
     } else {
-      message += `${texts.allInStock}\n`;
+      message += `${texts.allInStock(pointName)}\n`;
     }
 
     message +=
