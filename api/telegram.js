@@ -6,6 +6,7 @@ const openai = new OpenAI({
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const GOOGLE_SCRIPT_URL = process.env.GOOGLE_SCRIPT_URL;
+const ADMIN_CHAT_ID = process.env.ADMIN_CHAT_ID;
 
 const IN_STOCK_CATEGORY = "Товари в наявності";
 
@@ -598,6 +599,20 @@ const PICKUP_TEXTS = {
   }
 };
 
+
+// Уведомление владельцу. Ошибка не ломает основной поток.
+async function notifyAdmin(text) {
+  if (!ADMIN_CHAT_ID) {
+    return;
+  }
+
+  try {
+    await sendTelegramMessage(ADMIN_CHAT_ID, text);
+  } catch (error) {
+    console.error("Admin notify error:", error);
+  }
+}
+
 async function handlePickupChoice(callbackQuery) {
   const parts = String(callbackQuery.data || "").split(":");
   const choice = parts[1];
@@ -627,6 +642,23 @@ async function handlePickupChoice(callbackQuery) {
   await sendTelegramMessage(
     chatId,
     texts[choice] || texts.later
+  );
+
+  const orderNumber = parts[2] || "";
+  const from = callbackQuery.from || {};
+  const buyerName = [from.first_name, from.last_name]
+    .filter(Boolean)
+    .join(" ");
+  const username = from.username ? ` (@${from.username})` : "";
+  const when =
+    choice === "today"
+      ? "заберёт сегодня"
+      : choice === "tomorrow"
+        ? "заберёт завтра"
+        : "напишет позже о получении";
+
+  await notifyAdmin(
+    `📦 Заказ №${orderNumber}: покупатель ${buyerName || "без имени"}${username} ${when}.`
   );
 }
 
@@ -715,6 +747,22 @@ async function handleConfirmation(callbackQuery) {
 
     const result =
       await createGoogleOrder(order);
+
+    await notifyAdmin(
+      `🛒 Новый заказ №${result.orderNumber} (через чат с ботом)\n` +
+        `Покупатель: ${order.name || "без имени"}` +
+        (telegramUser.username
+          ? ` (@${telegramUser.username})`
+          : "") +
+        `\n` +
+        orderItems
+          .map(
+            item =>
+              `• ${item.name} × ${item.quantity} — ` +
+              `${Number(item.price || 0) * Number(item.quantity || 0)} Ft`
+          )
+          .join("\n")
+    );
 
     let confirmationText =
       `${t(language, "success")(result.orderNumber)}\n\n`;
