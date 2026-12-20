@@ -2,6 +2,7 @@ const crypto = require("crypto");
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const GOOGLE_SCRIPT_URL = process.env.GOOGLE_SCRIPT_URL;
+const ADMIN_CHAT_ID = process.env.ADMIN_CHAT_ID;
 
 const IN_STOCK_CATEGORY = "Товари в наявності";
 
@@ -231,6 +232,64 @@ async function sendTelegramMessage(chatId, text, extra = {}) {
   }
 }
 
+
+// Уведомление владельцу о новом заказе (по-русски).
+// Ошибка уведомления не должна ломать ответ покупателю.
+async function notifyAdmin(text) {
+  if (!ADMIN_CHAT_ID) {
+    return;
+  }
+
+  try {
+    await sendTelegramMessage(ADMIN_CHAT_ID, text);
+  } catch (error) {
+    console.error("Admin notify error:", error);
+  }
+}
+
+function buildAdminOrderText(user, order, orderNumber, items, availability, isDelivery) {
+  const buyerName = [user.first_name, user.last_name]
+    .filter(Boolean)
+    .join(" ");
+  const username = user.username ? ` (@${user.username})` : "";
+
+  const itemsText = items
+    .map(
+      item =>
+        `• ${item.name} × ${item.quantity} — ` +
+        formatMoney(
+          Number(item.price || 0) * Number(item.quantity || 0)
+        )
+    )
+    .join("\n");
+
+  let text =
+    `🛒 Новый заказ №${orderNumber}\n` +
+    `Покупатель: ${buyerName || "без имени"}${username}\n` +
+    `${itemsText}\n`;
+
+  const discount = Number(order.onlineDiscount || 0);
+
+  if (discount > 0) {
+    text += `Скидка: −${formatMoney(discount)}\n`;
+  }
+
+  text += `Итого: ${formatMoney(order.total)}\n`;
+  text += isDelivery
+    ? "Получение: доставка\n"
+    : "Получение: самовывоз Szondi utca 33\n";
+
+  if (availability.problems.length) {
+    text += `⚠️ Нет в наличии: ${availability.problems.join(", ")}`;
+  } else if (availability.hasPreorder) {
+    text += "🕐 Часть товаров — предзаказ";
+  } else if (availability.checked) {
+    text += "✅ Всё в наличии";
+  }
+
+  return text;
+}
+
 function setCorsHeaders(res) {
   res.setHeader(
     "Access-Control-Allow-Origin",
@@ -358,6 +417,17 @@ module.exports = async function handler(req, res) {
     }
 
     await sendTelegramMessage(user.id, message, extra);
+
+    await notifyAdmin(
+      buildAdminOrderText(
+        user,
+        order,
+        orderNumber,
+        items,
+        availability,
+        isDelivery
+      )
+    );
 
     return res.status(200).json({ success: true });
   } catch (error) {
