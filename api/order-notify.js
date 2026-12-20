@@ -14,16 +14,21 @@ const TEXTS = {
     discount: "Знижка:",
     total: "До сплати:",
     allInStock:
-      "✅ Усе в наявності. Забрати можна за адресою Szondi utca 33 за домовленістю. Коли вам зручно?",
+      "✅ Усе в наявності. Забрати можна за адресою Szondi utca 33 за домовленістю.",
     preorder:
-      "🕐 Частина товарів — попереднє замовлення, ми повідомимо, коли вони будуть готові. Забрати можна за адресою Szondi utca 33 за домовленістю. Коли вам зручно?",
+      "🕐 Частина товарів — попереднє замовлення, ми повідомимо, коли вони будуть готові. Забрати можна за адресою Szondi utca 33 за домовленістю.",
     problem: items =>
-      `⚠️ На жаль, зараз немає: ${items}. Ми зв’яжемося з вами щодо заміни або видалення з замовлення. Забрати решту можна за адресою Szondi utca 33 за домовленістю. Коли вам зручно?`,
+      `⚠️ На жаль, зараз немає: ${items}. Ми зв’яжемося з вами щодо заміни або видалення з замовлення. Забрати решту можна за адресою Szondi utca 33 за домовленістю.`,
     delivery:
       "🚚 Доставку оформлено, ми зв’яжемося з вами для підтвердження деталей.",
     donation:
       "20% вартості замовлення йде на дитячі програми Parasolka.",
-    buttons: ["Сьогодні", "Завтра", "Напишу пізніше"]
+    contactSoonPickup:
+      "📩 Замовлення отримано. Найближчим часом з вами зв’яжеться людина, щоб домовитися, коли забрати.",
+    contactSoonDelivery:
+      "📩 Замовлення отримано. Найближчим часом з вами зв’яжеться людина, щоб домовитися про доставку.",
+    questions:
+      "З усіх питань можете писати в Telegram @Jeniay1."
   },
   ru: {
     greeting: order =>
@@ -31,16 +36,21 @@ const TEXTS = {
     discount: "Скидка:",
     total: "К оплате:",
     allInStock:
-      "✅ Всё в наличии. Забрать можно по адресу Szondi utca 33 по договорённости. Когда вам удобно?",
+      "✅ Всё в наличии. Забрать можно по адресу Szondi utca 33 по договорённости.",
     preorder:
-      "🕐 Часть товаров — предварительный заказ, мы сообщим, когда они будут готовы. Забрать можно по адресу Szondi utca 33 по договорённости. Когда вам удобно?",
+      "🕐 Часть товаров — предварительный заказ, мы сообщим, когда они будут готовы. Забрать можно по адресу Szondi utca 33 по договорённости.",
     problem: items =>
-      `⚠️ К сожалению, сейчас нет: ${items}. Мы свяжемся с вами по поводу замены или удаления из заказа. Остальное забрать можно по адресу Szondi utca 33 по договорённости. Когда вам удобно?`,
+      `⚠️ К сожалению, сейчас нет: ${items}. Мы свяжемся с вами по поводу замены или удаления из заказа. Остальное забрать можно по адресу Szondi utca 33 по договорённости.`,
     delivery:
       "🚚 Доставка оформлена, мы свяжемся с вами для подтверждения деталей.",
     donation:
       "20% стоимости заказа идёт на детские программы Parasolka.",
-    buttons: ["Сегодня", "Завтра", "Напишу позже"]
+    contactSoonPickup:
+      "📩 Заказ получен. В ближайшее время с вами свяжется человек и договорится, когда забрать.",
+    contactSoonDelivery:
+      "📩 Заказ получен. В ближайшее время с вами свяжется человек и договорится о доставке.",
+    questions:
+      "По всем вопросам можете писать в Telegram @Jeniay1."
   },
   en: {
     greeting: order =>
@@ -48,16 +58,21 @@ const TEXTS = {
     discount: "Discount:",
     total: "Total:",
     allInStock:
-      "✅ Everything is in stock. Pickup at Szondi utca 33 by arrangement. When suits you?",
+      "✅ Everything is in stock. Pickup at Szondi utca 33 by arrangement.",
     preorder:
-      "🕐 Some items are pre-order; we will let you know when they are ready. Pickup at Szondi utca 33 by arrangement. When suits you?",
+      "🕐 Some items are pre-order; we will let you know when they are ready. Pickup at Szondi utca 33 by arrangement.",
     problem: items =>
-      `⚠️ Sorry, currently out of stock: ${items}. We will contact you about a replacement or removing it from the order. The rest can be picked up at Szondi utca 33 by arrangement. When suits you?`,
+      `⚠️ Sorry, currently out of stock: ${items}. We will contact you about a replacement or removing it from the order. The rest can be picked up at Szondi utca 33 by arrangement.`,
     delivery:
       "🚚 Delivery is arranged; we will contact you to confirm the details.",
     donation:
       "20% of your order supports Parasolka children's programs.",
-    buttons: ["Today", "Tomorrow", "I'll write later"]
+    contactSoonPickup:
+      "📩 Your order has been received. Someone will contact you shortly to arrange pickup.",
+    contactSoonDelivery:
+      "📩 Your order has been received. Someone will contact you shortly to arrange delivery.",
+    questions:
+      "For any questions, you can message us on Telegram @Jeniay1."
   },
   hu: {
     greeting: order =>
@@ -65,16 +80,21 @@ const TEXTS = {
     discount: "Kedvezmény:",
     total: "Fizetendő:",
     allInStock:
-      "✅ Minden készleten van. Átvétel egyeztetés alapján: Szondi utca 33. Mikor alkalmas Önnek?",
+      "✅ Minden készleten van. Átvétel egyeztetés alapján: Szondi utca 33.",
     preorder:
-      "🕐 Egyes termékek előrendelésben vannak; jelezzük, amikor elkészülnek. Átvétel egyeztetés alapján: Szondi utca 33. Mikor alkalmas Önnek?",
+      "🕐 Egyes termékek előrendelésben vannak; jelezzük, amikor elkészülnek. Átvétel egyeztetés alapján: Szondi utca 33.",
     problem: items =>
-      `⚠️ Sajnos jelenleg nincs készleten: ${items}. Felvesszük Önnel a kapcsolatot a helyettesítés vagy a rendelésből való törlés ügyében. A többi átvehető egyeztetés alapján: Szondi utca 33. Mikor alkalmas Önnek?`,
+      `⚠️ Sajnos jelenleg nincs készleten: ${items}. Felvesszük Önnel a kapcsolatot a helyettesítés vagy a rendelésből való törlés ügyében. A többi átvehető egyeztetés alapján: Szondi utca 33.`,
     delivery:
       "🚚 A kiszállítást rögzítettük, felvesszük Önnel a kapcsolatot a részletek egyeztetésére.",
     donation:
       "A rendelés értékének 20%-a a Parasolka gyermekprogramjait támogatja.",
-    buttons: ["Ma", "Holnap", "Később írok"]
+    contactSoonPickup:
+      "📩 Rendelését megkaptuk. Hamarosan felvesszük Önnel a kapcsolatot, hogy egyeztessük az átvétel időpontját.",
+    contactSoonDelivery:
+      "📩 Rendelését megkaptuk. Hamarosan felvesszük Önnel a kapcsolatot, hogy egyeztessük a kiszállítást.",
+    questions:
+      "Kérdés esetén írjon nekünk Telegramon: @Jeniay1."
   }
 };
 
@@ -398,25 +418,12 @@ module.exports = async function handler(req, res) {
       message += `${texts.allInStock}\n`;
     }
 
+    message +=
+      `${isDelivery ? texts.contactSoonDelivery : texts.contactSoonPickup}\n`;
+    message += `${texts.questions}\n`;
     message += texts.donation;
 
-    const extra = {};
-
-    if (!isDelivery) {
-      const choices = ["today", "tomorrow", "later"];
-
-      extra.reply_markup = {
-        inline_keyboard: [
-          texts.buttons.map((text, index) => ({
-            text,
-            callback_data:
-              `pickup:${choices[index]}:${orderNumber}:${language}`
-          }))
-        ]
-      };
-    }
-
-    await sendTelegramMessage(user.id, message, extra);
+    await sendTelegramMessage(user.id, message);
 
     await notifyAdmin(
       buildAdminOrderText(
