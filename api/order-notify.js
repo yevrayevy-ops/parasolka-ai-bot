@@ -6,6 +6,69 @@ const ADMIN_CHAT_ID = process.env.ADMIN_CHAT_ID;
 
 const IN_STOCK_CATEGORY = "Товари в наявності";
 
+const TRANSLATIONS_URL =
+  "https://telegramshopminiapp.vercel.app/translations.json";
+const TRANSLATIONS_TTL_MS = 60 * 60 * 1000;
+
+let translationsCache = null;
+let translationsCacheAt = 0;
+
+// Переводы названий товаров (en/hu) из мини-приложения.
+// Любая ошибка — откат на украинское название.
+async function getTranslations() {
+  if (
+    translationsCache &&
+    Date.now() - translationsCacheAt < TRANSLATIONS_TTL_MS
+  ) {
+    return translationsCache;
+  }
+
+  try {
+    const response = await fetch(TRANSLATIONS_URL);
+
+    if (!response.ok) {
+      return translationsCache;
+    }
+
+    const data = await response.json();
+
+    if (data && typeof data === "object") {
+      translationsCache = data;
+      translationsCacheAt = Date.now();
+    }
+  } catch (error) {
+    console.error("Translations fetch error:", error);
+  }
+
+  return translationsCache;
+}
+
+function localizedName(item, language, translations) {
+  const fallback = item.name || String(item.id);
+
+  if (
+    (language !== "en" && language !== "hu") ||
+    !translations
+  ) {
+    return fallback;
+  }
+
+  const byId = translations[String(item.id)];
+
+  if (byId && byId[language]) {
+    return byId[language];
+  }
+
+  // Обратный индекс по украинскому названию.
+  for (const entry of Object.values(translations)) {
+    if (entry && entry.uk === item.name && entry[language]) {
+      return entry[language];
+    }
+  }
+
+  return fallback;
+}
+
 // Тексты из шаблонов от 19.12.2026 (фаза 1: подтверждение заказа).
 const TEXTS = {
   uk: {
@@ -208,7 +271,7 @@ function checkAvailability(items, catalog) {
     );
 
     if (!product || !product.available) {
-      problems.push(item.name || String(item.id));
+      problems.push({ id: item.id, name: item.name || String(item.id) });
       continue;
     }
 
@@ -216,9 +279,11 @@ function checkAvailability(items, catalog) {
       const stock = Number(product.stockQuantity || 0);
 
       if (Number(item.quantity) > stock) {
-        problems.push(
-          `${product.name} (${stock})`
-        );
+        problems.push({
+          id: item.id,
+          name: product.name,
+          suffix: ` (${stock})`
+        });
       }
     } else {
       hasPreorder = true;
@@ -226,6 +291,16 @@ function checkAvailability(items, catalog) {
   }
 
   return { problems, hasPreorder, checked: true };
+}
+
+function formatProblems(problems, language, translations) {
+  return problems
+    .map(
+      problem =>
+        localizedName(problem, language, translations) +
+        (problem.suffix || "")
+    )
+    .join(", ");
 }
 
 async function sendTelegramMessage(chatId, text, extra = {}) {
@@ -300,7 +375,7 @@ function buildAdminOrderText(user, order, orderNumber, items, availability, isDe
     : "Получение: самовывоз Szondi utca 33\n";
 
   if (availability.problems.length) {
-    text += `⚠️ Нет в наличии: ${availability.problems.join(", ")}`;
+    text += `⚠️ Нет в наличии: ${formatProblems(availability.problems, "uk", null)}`;
   } else if (availability.hasPreorder) {
     text += "🕐 Часть товаров — предзаказ";
   } else if (availability.checked) {
@@ -380,10 +455,15 @@ module.exports = async function handler(req, res) {
 
     const availability = checkAvailability(items, catalog);
 
+    const translations =
+      language === "en" || language === "hu"
+        ? await getTranslations()
+        : null;
+
     const itemsText = items
       .map(
         item =>
-          `• ${item.name} × ${item.quantity} — ` +
+          `• ${localizedName(item, language, translations)} × ${item.quantity} — ` +
           formatMoney(
             Number(item.price || 0) *
               Number(item.quantity || 0)
@@ -411,7 +491,7 @@ module.exports = async function handler(req, res) {
       message += `${texts.delivery}\n`;
     } else if (availability.problems.length) {
       message +=
-        `${texts.problem(availability.problems.join(", "))}\n`;
+        `${texts.problem(formatProblems(availability.problems, language, translations))}\n`;
     } else if (availability.hasPreorder) {
       message += `${texts.preorder}\n`;
     } else {
