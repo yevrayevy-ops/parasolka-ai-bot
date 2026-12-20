@@ -392,11 +392,14 @@ async function notifyAdmin(text) {
   }
 }
 
-function buildAdminOrderText(user, order, orderNumber, items, availability, isDelivery) {
-  const buyerName = [user.first_name, user.last_name]
-    .filter(Boolean)
-    .join(" ");
-  const username = user.username ? ` (@${user.username})` : "";
+function buildAdminOrderText(user, order, orderNumber, items, availability, isDelivery, source) {
+  const isWeb = source === "web";
+  const buyerName = isWeb
+    ? String(order.name || "").trim()
+    : [user.first_name, user.last_name]
+        .filter(Boolean)
+        .join(" ");
+  const username = !isWeb && user.username ? ` (@${user.username})` : "";
 
   const itemsText = items
     .map(
@@ -409,8 +412,9 @@ function buildAdminOrderText(user, order, orderNumber, items, availability, isDe
     .join("\n");
 
   let text =
-    `🛒 Новый заказ №${orderNumber}\n` +
+    `🛒 Новый заказ №${orderNumber}${isWeb ? " (🌐 с сайта)" : ""}\n` +
     `Покупатель: ${buyerName || "без имени"}${username}\n` +
+    (order.phone ? `Телефон: ${order.phone}\n` : "") +
     `${itemsText}\n`;
 
   const discount = Number(order.onlineDiscount || 0);
@@ -470,15 +474,6 @@ module.exports = async function handler(req, res) {
         ? JSON.parse(req.body || "{}")
         : req.body || {};
 
-    const user = verifyInitData(body.initData);
-
-    if (!user || !user.id) {
-      return res.status(401).json({
-        success: false,
-        error: "Invalid initData"
-      });
-    }
-
     const order = body.order || {};
     const items = Array.isArray(order.items)
       ? order.items
@@ -491,7 +486,35 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    const language = pickLanguage(user.language_code);
+    // Веб-заказ без Telegram: покупателю сообщение не отправляем,
+    // уведомляем только владельца. Требуем имя и телефон.
+    const isWeb = !body.initData && body.source === "web";
+    let user = null;
+
+    if (isWeb) {
+      const name = String(order.name || "").trim();
+      const phone = String(order.phone || "").trim();
+
+      if (!name || !phone || items.length > 100) {
+        return res.status(400).json({
+          success: false,
+          error: "Web order needs name and phone"
+        });
+      }
+    } else {
+      user = verifyInitData(body.initData);
+
+      if (!user || !user.id) {
+        return res.status(401).json({
+          success: false,
+          error: "Invalid initData"
+        });
+      }
+    }
+
+    const language = pickLanguage(
+      isWeb ? body.language : user.language_code
+    );
     const texts = TEXTS[language];
     const orderNumber = body.orderNumber ?? order.orderNumber ?? "";
 
@@ -553,16 +576,19 @@ module.exports = async function handler(req, res) {
     message += `${texts.questions}\n`;
     message += texts.donation;
 
-    await sendTelegramMessage(user.id, message);
+    if (!isWeb) {
+      await sendTelegramMessage(user.id, message);
+    }
 
     await notifyAdmin(
       buildAdminOrderText(
-        user,
+        user || {},
         order,
         orderNumber,
         items,
         availability,
-        isDelivery
+        isDelivery,
+        isWeb ? "web" : "telegram"
       )
     );
 
