@@ -570,6 +570,66 @@ async function createGoogleOrder(order) {
   return result;
 }
 
+// Кнопки «Сегодня / Завтра / Напишу позже» из api/order-notify.js
+const PICKUP_TEXTS = {
+  uk: {
+    today: "Добре, чекаємо вас сьогодні за адресою Szondi utca 33. Напишіть, будь ласка, коли будете підходити 💛",
+    tomorrow: "Добре, чекаємо вас завтра за адресою Szondi utca 33. Напишіть, будь ласка, коли будете підходити 💛",
+    later: "Добре, напишіть, коли буде зручно забрати замовлення за адресою Szondi utca 33 💛",
+    thanks: "Дякуємо!"
+  },
+  ru: {
+    today: "Хорошо, ждём вас сегодня по адресу Szondi utca 33. Напишите, пожалуйста, когда будете подходить 💛",
+    tomorrow: "Хорошо, ждём вас завтра по адресу Szondi utca 33. Напишите, пожалуйста, когда будете подходить 💛",
+    later: "Хорошо, напишите, когда будет удобно забрать заказ по адресу Szondi utca 33 💛",
+    thanks: "Спасибо!"
+  },
+  en: {
+    today: "Great, we will be waiting for you today at Szondi utca 33. Please write when you are on your way 💛",
+    tomorrow: "Great, we will be waiting for you tomorrow at Szondi utca 33. Please write when you are on your way 💛",
+    later: "No problem, write to us when it suits you to pick up your order at Szondi utca 33 💛",
+    thanks: "Thank you!"
+  },
+  hu: {
+    today: "Rendben, ma várjuk Önt a Szondi utca 33. szám alatt. Kérjük, írjon, amikor indul 💛",
+    tomorrow: "Rendben, holnap várjuk Önt a Szondi utca 33. szám alatt. Kérjük, írjon, amikor indul 💛",
+    later: "Rendben, írjon, amikor alkalmas átvenni a rendelését a Szondi utca 33. szám alatt 💛",
+    thanks: "Köszönjük!"
+  }
+};
+
+async function handlePickupChoice(callbackQuery) {
+  const parts = String(callbackQuery.data || "").split(":");
+  const choice = parts[1];
+  const language = PICKUP_TEXTS[parts[3]] ? parts[3] : "uk";
+  const texts = PICKUP_TEXTS[language];
+  const chatId = callbackQuery.message.chat.id;
+  const messageId = callbackQuery.message.message_id;
+
+  await answerCallbackQuery(callbackQuery.id, texts.thanks);
+
+  // Убираем кнопки под сообщением о заказе.
+  await fetch(
+    `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/editMessageReplyMarkup`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        message_id: messageId,
+        reply_markup: { inline_keyboard: [] }
+      })
+    }
+  ).catch(error =>
+    console.error("editMessageReplyMarkup error:", error)
+  );
+
+  await sendTelegramMessage(
+    chatId,
+    texts[choice] || texts.later
+  );
+}
+
 async function handleConfirmation(callbackQuery) {
   const callbackId = callbackQuery.id;
   const chatId = callbackQuery.message.chat.id;
@@ -712,9 +772,18 @@ async function handler(req, res) {
     const update = req.body;
 
     if (update.callback_query) {
-      await handleConfirmation(
-        update.callback_query
-      );
+      if (
+        String(update.callback_query.data || "")
+          .startsWith("pickup:")
+      ) {
+        await handlePickupChoice(
+          update.callback_query
+        );
+      } else {
+        await handleConfirmation(
+          update.callback_query
+        );
+      }
 
       return res.status(200).json({
         ok: true
