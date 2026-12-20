@@ -254,9 +254,20 @@ async function getCatalog() {
   return Array.isArray(data) ? data : null;
 }
 
-// Та же логика наличия, что в telegram.js calculateOrder:
-// товар недоступен / в наличии, но количества не хватает — проблема;
-// категория не «Товари в наявності» — предзаказ.
+// Проверка наличия с учётом порядка оформления: мини-приложение сначала
+// записывает заказ в Apps Script (сток уже списан, товар с остатком 0
+// выпадает из каталога), и только потом вызывает order-notify. Поэтому
+// остаток в каталоге — это сток ПОСЛЕ заказа, и сравнивать заказанное
+// количество с ним нельзя: заказ ровно в остаток выглядел как отсутствие.
+//
+// Сток до заказа берём из снимка, который приложение присылает в item
+// (stockQuantity/available на момент оформления). Предупреждение — только
+// если заказанного количества реально не хватает или товар недоступен.
+// Категория не «Товари в наявності» — предзаказ, не проблема.
+//
+// Для старых версий приложения без снимка: сток до заказа восстанавливаем
+// как остаток + заказанное; товар из стоковой категории, выпавший из
+// каталога, считаем выкупленным этим заказом, а не отсутствующим.
 function checkAvailability(items, catalog) {
   const problems = [];
   let hasPreorder = false;
@@ -266,23 +277,62 @@ function checkAvailability(items, catalog) {
   }
 
   for (const item of items) {
+    const quantity = Number(item.quantity || 0);
     const product = catalog.find(
       p => String(p.id) === String(item.id)
     );
+    const category =
+      item.category || (product && product.category) || "";
+    const isInStockCategory = category === IN_STOCK_CATEGORY;
+    const hasSnapshot =
+      item.stockQuantity !== undefined &&
+      item.stockQuantity !== null;
 
+    if (hasSnapshot) {
+      if (item.available === false) {
+        problems.push({ id: item.id, name: item.name || String(item.id) });
+        continue;
+      }
+
+      if (!isInStockCategory) {
+        hasPreorder = true;
+        continue;
+      }
+
+      const stockBefore = Number(item.stockQuantity || 0);
+
+      if (quantity > stockBefore) {
+        problems.push({
+          id: item.id,
+          name: item.name || String(item.id),
+          suffix: ` (${stockBefore})`
+        });
+      }
+
+      continue;
+    }
+
+    // Без снимка стока (старое приложение).
     if (!product || !product.available) {
+      if (isInStockCategory) {
+        // Выпал из каталога после списания — заказ ровно в остаток.
+        continue;
+      }
+
       problems.push({ id: item.id, name: item.name || String(item.id) });
       continue;
     }
 
     if (product.category === IN_STOCK_CATEGORY) {
-      const stock = Number(product.stockQuantity || 0);
+      // Остаток после списания + заказанное = сток до заказа.
+      const stockBefore =
+        Number(product.stockQuantity || 0) + quantity;
 
-      if (Number(item.quantity) > stock) {
+      if (quantity > stockBefore) {
         problems.push({
           id: item.id,
           name: product.name,
-          suffix: ` (${stock})`
+          suffix: ` (${stockBefore})`
         });
       }
     } else {
